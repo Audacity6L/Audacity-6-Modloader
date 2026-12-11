@@ -1,5 +1,3 @@
-<p align="center"><img src="assets/banner.jpg" alt="Audacity 6 Modloader" width="100%"></p>
-
 # Audacity-6-Modloader
 <img width="2720" height="1530" alt="Audacity6-ModLoader" src="https://github.com/user-attachments/assets/54121bc2-be4b-4a93-9a70-664914dbd5fa" />
 
