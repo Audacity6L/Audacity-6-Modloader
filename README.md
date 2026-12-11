@@ -51,7 +51,7 @@ description = "Minimal mod_entry! example"
 
 ## Minimal mod
 
-`Cargo.toml`: `crate-type = ["cdylib"]`, dependency `audacity6-sdk`. See `examples/hello_mod`.
+`Cargo.toml`: `crate-type = ["cdylib"]`, dependency `audacity6-sdk`. See `examples/hello_mod`. `examples/native_probe` logs which police-relevant natives exist in the running game (F9 re-runs).
 
 ```rust
 use audacity6_sdk::prelude::*;
