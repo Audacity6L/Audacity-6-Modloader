@@ -80,7 +80,7 @@ cargo build --release -p audacity6-modloader
 cargo test --workspace
 ```
 
-`Insert` in-game reloads all mods (live mods without a game restart).
+`Insert` in-game reloads all mods (live mods without a game restart). The hook also reloads its own `.asi` plugins on Insert and may swallow the key, so the loader additionally polls it (`GetAsyncKeyState`, only while the game window is in the foreground); one press reloads once.
 
 ## Isolation limits
 
