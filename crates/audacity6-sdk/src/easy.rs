@@ -5,7 +5,7 @@
 //!
 //! audacity6_sdk::plugin! {
 //!     on_start: || {
-//!         Ui::notify("Mein GTA 6 Script ist aktiv!");
+//!         Ui::notify("My GTA 6 script is active!");
 //!     },
 //!     on_tick: |me| {
 //!         if is_key_just_pressed(Key::F8) {
