@@ -1,0 +1,10 @@
+[package]
+name = "audacity6-natives"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "All 6,829 GTA VI native functions across 54 namespaces (Rust snake_case + FiveM Lua PascalCase)"
+
+[dependencies]
+audacity6-types = { workspace = true }
+audacity6-runtime = { workspace = true }

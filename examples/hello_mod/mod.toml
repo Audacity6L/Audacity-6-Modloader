@@ -1,0 +1,8 @@
+id = "hello_mod"
+name = "Hello Mod"
+version = "0.1.0"
+api = "1.0"
+type = "native"
+reload = "live"
+entry = "hello_mod.dll"
+description = "Minimal mod_entry! example"
