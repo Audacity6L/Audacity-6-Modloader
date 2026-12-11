@@ -224,7 +224,13 @@ fn run(hook: HookExports) {
     };
     lp.scan();
     lp.report();
+    let mut insert_prev = false;
     loop {
+        let insert_now = poll_insert();
+        if rising_edge(insert_prev, insert_now) {
+            RELOAD.store(true, Ordering::Release);
+        }
+        insert_prev = insert_now;
         lp.host.tick_all();
         if RELOAD.swap(false, Ordering::AcqRel) {
             lp.log("reload");
