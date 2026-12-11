@@ -1,0 +1,10 @@
+[package]
+name = "audacity6-offsets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "GTA VI build offsets, memory-safe accessors, and AudacityHook/ViceHook ABI bindings"
+
+[dependencies]
+audacity6-types = { workspace = true }
+thiserror = { workspace = true }

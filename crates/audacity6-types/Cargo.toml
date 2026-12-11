@@ -1,0 +1,13 @@
+[package]
+name = "audacity6-types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core GTA VI Script VM types, 16-byte entity/vector ABI, and JOAAT hashing"
+
+[dependencies]
+serde = { workspace = true, optional = true }
+
+[features]
+default = []
+serde = ["dep:serde"]
