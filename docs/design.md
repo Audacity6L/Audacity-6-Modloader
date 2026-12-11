@@ -1,54 +1,52 @@
-> German-language original design document (kept as-is).
+# Audacity6 Mod Loader (Platform) — Design
 
-# Audacity6 Mod-Loader (Plattform) — Design
+## Goal / Why
+A dedicated mod ecosystem for GTA VI: Audacity6 is meant to be both game core **and** library. A separately installable loader (not hard-wired into the core) loads individual mods from `mods\`, including on other builds (larp-amd, ViceHook setups). The custom police mod (LSPDFR style) is to run on top of it later as the first large mod. Leonida Patrol and the listed repos are only templates/ideas; code is not copied 1:1.
 
-## Ziel / Warum
-Ein eigenes Mod-Ökosystem für GTA VI: Audacity6 soll zugleich Spiel-Kern **und** Bibliothek sein. Ein separat installierbarer Loader (nicht im Kern fest verdrahtet) lädt einzelne Mods aus `mods\`, auch auf anderen Builds (larp-amd, ViceHook-Setups). Darauf läuft später die eigene Polizei-Mod (LSPDFR-Stil) als erste große Mod. Leonida Patrol und die gelisteten Repos sind nur Vorlagen/Ideen; Code wird nicht 1:1 kopiert.
-
-## Ausgangslage (vorhanden)
-- `audacity6-sdk` (Makro `plugin!`, `Ui`, `Player`, `World`, Tasten), `audacity6-natives` (6829 Natives, Rust + Lua-Namen), `audacity6-offsets` (Build-Offsets, AOB-Scanner, 22 Hook-Exports), `audacity6-runtime` (Backends, Threads, Commands, Events, StateBag), `audacity6-client-hook`.
-- `AudacityHook.dll` (binär, ViceHook-Fork) lädt `.asi`, `Insert` = Reload. Kern-`mods.rs` lädt `.dll/.asi`, überlässt `.asi` dem Hook (`ASI_HOSTS`).
+## Starting Point (existing)
+- `audacity6-sdk` (`plugin!` macro, `Ui`, `Player`, `World`, keys), `audacity6-natives` (6829 natives, Rust + Lua names), `audacity6-offsets` (build offsets, AOB scanner, 22 hook exports), `audacity6-runtime` (backends, threads, commands, events, StateBag), `audacity6-client-hook`.
+- `AudacityHook.dll` (binary, ViceHook fork) loads `.asi`, `Insert` = reload. The core `mods.rs` loads `.dll/.asi` and leaves `.asi` to the hook (`ASI_HOSTS`).
 - `new_script.ps1`, `build_script.ps1`, `tools\ResourceManager.ps1` (GUI), `resource.toml`.
-- Fehlt: Manifest, Abhängigkeiten, API-Versionierung, Isolation, Config, gemeinsames Menü/Tasten, Installer.
+- Missing: manifest, dependencies, API versioning, isolation, config, shared menu/keys, installer.
 
-## Ziele
-1. `a6modloader` als eigenständige Rust-`cdylib` (`a6modloader.dll`, keine `.asi`), die sich beim Hook registriert und `mods\<id>\mod.toml`-Pakete verwaltet.
-2. Pro Mod: start, stop, einzeln neu laden (Hot-Reload), Absturz-Isolation (Panic abfangen, Mod abschalten, Log, Rest läuft weiter).
-3. Stabile, versionierte C-ABI zwischen Loader und Mod (API-Version im Manifest; inkompatible Mods werden mit Meldung übersprungen).
-4. Dienste für Mods: Config (TOML pro Mod), Befehle/Tasten (Rebind), gemeinsames Menü (ein Eintrag pro Mod), Events zwischen Mods, Log pro Mod, Speicherdaten pro Mod.
-5. Natives und Hook-Schicht verbessern (fehlende Natives aus MIT/GPL-Repos ergänzen, mit Quellenangabe), Build-Erkennung über `OffsetRegistry`, damit andere Builds nur Offsets brauchen.
-6. SDK-Erweiterung: `mod!`-Makro (Manifest-bewusst) neben `plugin!`; `new_script.ps1`/ResourceManager erzeugen Pakete im neuen Format.
-7. Installer/Packer: Mod als Ordner oder `.a6mod` (ZIP) in `mods\` legen; Loader findet es. Eigenständiger Loader-Release (Loader+SDK ohne Kern nutzbar).
+## Goals
+1. `a6modloader` as a standalone Rust `cdylib` (`a6modloader.dll`, not an `.asi`) that registers with the hook and manages `mods\<id>\mod.toml` packages.
+2. Per mod: start, stop, reload individually (hot reload), crash isolation (catch panics, disable the mod, log, the rest keeps running).
+3. Stable, versioned C ABI between loader and mod (API version in the manifest; incompatible mods are skipped with a message).
+4. Services for mods: config (TOML per mod), commands/keys (rebind), shared menu (one entry per mod), events between mods, log per mod, persistent data per mod.
+5. Improve natives and hook layer (add missing natives from MIT/GPL repos, with attribution), build detection via `OffsetRegistry` so other builds only need offsets.
+6. SDK extension: `mod!` macro (manifest-aware) alongside `plugin!`; `new_script.ps1`/ResourceManager generate packages in the new format.
+7. Installer/packer: put a mod as a folder or `.a6mod` (ZIP) into `mods\`; the loader finds it. Standalone loader release (loader + SDK usable without the core).
 
-## Nicht-Ziele
-- Kein Luau/Skript-Laufzeit jetzt. Manifest hat `type = "native"`; `"luau"` bleibt reserviert.
-- Kein Netzwerk-Umbau, kein Sandbox-Sicherheitsmodell gegen böswillige Mods (nur Absturz-Isolation).
-- Keine 1:1-Kopie fremder Mods.
+## Non-Goals
+- No Luau/script runtime for now. The manifest has `type = "native"`; `"luau"` stays reserved.
+- No network rework, no sandbox security model against malicious mods (crash isolation only).
+- No 1:1 copies of third-party mods.
 
-## Anti-Ziele (wäre ein Fehlschlag)
-- Loader hängt am Kern oder blockiert das Spiel (Idle-Kosten, Ladehänger).
-- Ein defekter Mod legt das Spiel lahm.
-- Lizenzverstoß: GPL/MIT-Quellen ohne Hinweis, Dispatch-Life (keine Lizenz) nicht verwenden.
+## Anti-Goals (would be a failure)
+- Loader is tied to the core or blocks the game (idle cost, load hangs).
+- A broken mod brings down the game.
+- License violation: GPL/MIT sources without attribution; do not use Dispatch-Life (no license).
 
-## Entscheidungen
-- Weg C (Nutzerwahl A zuerst): Rust-Loader jetzt, Luau später.
-- Der Loader läuft als `a6modloader.dll` (nicht `.asi`: der Hook kopiert `.asi`-Dateien nach `%TEMP%`) unter `AudacityHook.dll`/ViceHook (kein Eingriff in das binäre Hook); der Kern lädt ihn über den bestehenden `mods.rs`-Weg.
-- Mods bleiben Rust-`cdylib`s mit dem SDK; der Loader gibt jedem Mod eine Funktionstabelle (versioniert, `repr(C)`).
-- Lizenz des Loaders: GPL-3.0 (wie Kern).
+## Decisions
+- Path C (user chose A first): Rust loader now, Luau later.
+- The loader runs as `a6modloader.dll` (not `.asi`: the hook copies `.asi` files to `%TEMP%`) under `AudacityHook.dll`/ViceHook (no change to the binary hook); the core loads it through the existing `mods.rs` path.
+- Mods remain Rust `cdylib`s using the SDK; the loader gives each mod a function table (versioned, `repr(C)`).
+- Loader license: GPL-3.0 (same as the core).
 
-## Details dem Builder überlassen
-Genaues ABI-Layout, Hot-Reload-Mechanik (Kopie nach Temp), Dateiformat von `.a6mod`, Menü-Rendering über `Ui`/Hook-Exports, Reihenfolge der Abhängigkeitsauflösung, Aufbau der Testsuite (Loader-Logik ohne Spiel testbar halten), Namen der Crates.
+## Details Left to the Builder
+Exact ABI layout, hot-reload mechanics (copy to temp), file format of `.a6mod`, menu rendering via `Ui`/hook exports, order of dependency resolution, structure of the test suite (keep loader logic testable without the game), crate names.
 
-## Folgeprojekt
-`a6-lspd` (Polizei-Mod): Dienst, Funk, Kontrollen, Verfolgung, Festnahme; eigener Entwurf nach Fertigstellung des Loaders.
+## Follow-up Project
+`a6-lspd` (police mod): duty, radio, checks, pursuit, arrest; separate design after the loader is finished.
 
-## Festlegungen aus der Prüfung (Entscheidungen des Autors, nicht des Nutzers)
-1. **Tick:** Der Loader registriert sich wie jedes Script über `script_register` beim Hook und ruft die Mods in dessen Script-Schleife auf (ein Thread, `wait` zwischen Frames). Reichen die 22 Exports dafür nicht, ist das vor dem Bau zu melden, nicht still umzubauen. Mods dürfen eigene Threads nur über die Loader-API starten (dann vom Loader verfolgt).
-2. **Stop/Reload:** Der Loader besitzt Befehle, Tasten, Menüeinträge, Events und Mod-Threads und räumt sie beim Stop selbst ab. Eigene Hooks/Patches eines Mods muss `on_stop` zurücknehmen. Ein Mod, das das nicht kann, setzt `reload = "restart"` im Manifest; sein Reload verlangt dann Spielneustart.
-3. **Isolation:** Rust-Panics (Mod-Einstiegspunkte sind `extern "C-unwind"`; abgefangen wird im `guarded_call` des Loaders, nicht per `catch_unwind` im Makro; setzt gleiche Toolchain und `panic=unwind` voraus) und Zugriffsverletzungen (Vectored Exception Handler mit Aufruf-Wächter pro Mod, best effort) schalten nur den betroffenen Mod ab. Stack-Overflow/Heap-Zerstörung sind nicht garantiert abfangbar.
-4. **Crates:** Neu `audacity6-modapi` (kleine `repr(C)`-ABI, keine Kern-Abhängigkeit) und `audacity6-modloader` (cdylib). `plugin!`-Plugins laufen unverändert weiter (Legacy); `mod!` ist der neue Weg. Das SDK darf die vorhandenen Crates nutzen; der eigenständige Release bündelt Loader + modapi + SDK + Natives, nicht den GPU-Kern.
-5. **Natives/Hook (Ziel 5):** Eigenes, begrenztes Arbeitspaket: `THIRD_PARTY_NOTICES.md` plus nur die Natives/Hook-Funktionen, die Loader und die Polizei-Mod konkret brauchen; keine Vollabgleich-Sammlung.
-6. **Menü:** Einfache Liste, per Hotkey geöffnet (Standard `F6`, in der Config änderbar; `Insert` bleibt Reload), gezeichnet über die vorhandenen `Ui`-/Hook-Zeichen-Exports, Navigation per Tastatur und Controller. Kein neuer Render-Hook.
-7. **Versionen:** `api = "MAJOR.MINOR"`: gleiche MAJOR, Loader-MINOR >= Mod-MINOR. Abhängigkeiten in Cargo-Caret-Semantik. Fehlende Abhängigkeit oder Zyklus: nur die betroffenen Mods werden übersprungen, mit Logzeile.
-8. **Ziele:** Windows x64. Build 1.0.2.1 (Xbox-Build unter Audacity6) und larp-amd mit ViceHook. Echter Spieltest läuft auf dem PC des Nutzers; Loader-Logik (Manifest, Auflösung, Lebenszyklus) wird gegen eine Hook-Attrappe getestet.
-9. **Reihenfolge:** Phase 1: Manifest, Laden/Stoppen/Reload, Isolation, Config, Befehle/Tasten, Log. Phase 2: Menü, Events, Speicherdaten, Abhängigkeiten. Phase 3: `.a6mod`-Packer/Installer, Natives-Arbeitspaket, Ressourcen-Ersteller auf neues Format, eigenständiger Release.
+## Determinations from Review (author's decisions, not the user's)
+1. **Tick:** The loader registers with the hook via `script_register` like any script and calls the mods from its script loop (one thread, `wait` between frames). If the 22 exports are not sufficient for this, report it before building rather than silently reworking. Mods may start their own threads only through the loader API (then tracked by the loader).
+2. **Stop/Reload:** The loader owns commands, keys, menu entries, events, and mod threads and cleans them up itself on stop. A mod's own hooks/patches must be reverted by `on_stop`. A mod that cannot do this sets `reload = "restart"` in the manifest; its reload then requires a game restart.
+3. **Isolation:** Rust panics (mod entry points are `extern "C-unwind"`; caught in the loader's `guarded_call`, not via `catch_unwind` in the macro; requires the same toolchain and `panic=unwind`) and access violations (vectored exception handler with a per-mod call guard, best effort) disable only the affected mod. Stack overflow/heap corruption cannot be guaranteed to be caught.
+4. **Crates:** New `audacity6-modapi` (small `repr(C)` ABI, no core dependency) and `audacity6-modloader` (cdylib). `plugin!` plugins keep working unchanged (legacy); `mod!` is the new way. The SDK may use the existing crates; the standalone release bundles loader + modapi + SDK + natives, not the GPU core.
+5. **Natives/Hook (goal 5):** Separate, limited work package: `THIRD_PARTY_NOTICES.md` plus only the natives/hook functions the loader and the police mod concretely need; no full-reconciliation collection.
+6. **Menu:** Simple list, opened by hotkey (default `F6`, changeable in the config; `Insert` stays reload), drawn via the existing `Ui`/hook draw exports, navigation by keyboard and controller. No new render hook.
+7. **Versions:** `api = "MAJOR.MINOR"`: same MAJOR, loader MINOR >= mod MINOR. Dependencies use Cargo caret semantics. Missing dependency or cycle: only the affected mods are skipped, with a log line.
+8. **Targets:** Windows x64. Build 1.0.2.1 (Xbox build under Audacity6) and larp-amd with ViceHook. Real game testing happens on the user's PC; loader logic (manifest, resolution, lifecycle) is tested against a hook mock.
+9. **Order:** Phase 1: manifest, load/stop/reload, isolation, config, commands/keys, log. Phase 2: menu, events, persistent data, dependencies. Phase 3: `.a6mod` packer/installer, natives work package, resource creator for the new format, standalone release.

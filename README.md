@@ -91,7 +91,7 @@ implemented yet.
 `audacity6-modapi` (manifest, discovery, C ABI table), `audacity6-modloader` (host),
 `audacity6-sdk` (`mod_entry!`, `plugin!`, easy API), `audacity6-natives` (6,829 natives),
 `audacity6-runtime` (native invoker backend), `audacity6-offsets` (build offsets, hook ABI),
-`audacity6-types`. Design notes (German): `docs/design.md`.
+`audacity6-types`. Design notes: `docs/design.md`.
 
 ## In-game acceptance checklist
 
