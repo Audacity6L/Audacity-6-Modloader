@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/banner.jpg" alt="Audacity 6 Modloader" width="100%"></p>
+
 # Audacity-6-Modloader
 
 A mod loader and Rust SDK for GTA VI. The loader (`a6modloader.dll`) discovers mod packages in
