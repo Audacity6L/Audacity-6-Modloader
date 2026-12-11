@@ -1,0 +1,31 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+      - run: cargo build --release -p audacity6-modloader -p hello_mod
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist, dist\hello_mod | Out-Null
+          Copy-Item target\release\audacity6_modloader.dll dist\a6modloader.dll
+          Copy-Item target\release\hello_mod.dll dist\hello_mod\
+          Copy-Item examples\hello_mod\mod.toml dist\hello_mod\
+          Compress-Archive dist\hello_mod dist\hello_mod-package.zip
+          Get-FileHash dist\a6modloader.dll, dist\hello_mod-package.zip -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
+            Set-Content dist\SHA256SUMS.txt
+      - name: Create release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${{ github.ref_name }}" dist\a6modloader.dll dist\hello_mod-package.zip dist\SHA256SUMS.txt --generate-notes --title "${{ github.ref_name }}"
