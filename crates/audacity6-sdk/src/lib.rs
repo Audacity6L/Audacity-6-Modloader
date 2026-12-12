@@ -5,10 +5,19 @@
 //! aliases (`lua::PlayerPedId()`).
 
 pub mod easy;
+pub mod events;
+pub mod extras;
+pub mod menu;
 pub mod modentry;
+pub mod save;
+pub mod timer;
 
 pub use easy::{is_key_down, is_key_just_pressed, Key, Player, Ui, World};
 pub use modentry::{ModApi, ModLog};
+pub use events::{Event, Watcher};
+pub use menu::{ListMenu, MenuInput};
+pub use save::Store;
+pub use timer::Timers;
 pub use audacity6_modapi as modapi;
 pub use audacity6_natives as natives;
 pub use audacity6_natives::lua;

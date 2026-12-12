@@ -89,6 +89,18 @@ Not covered: stack overflow, heap corruption. Memory captured by closures leaks 
 Mods run in-process and are not sandboxed against malicious code. `spawn_thread` is not
 implemented yet.
 
+## SDK helpers (phase 2)
+
+All in `audacity6-sdk`, game-thread only, no loader change (mods just rebuild):
+
+- `save::Store`: per-mod `save.json` next to the mod's config; `get`/`get_or`/`set`/`remove`, atomic `save()`.
+- `menu::ListMenu`: list menu with wrap-around; `poll_numpad()` uses Numpad 8/2/5 (the up arrow opens the
+  phone in GTA VI), or feed `input(up, down, select)` from your own keys; `draw()` every tick.
+- `events::Watcher`: `poll()` once per tick gives `EnteredVehicle`, `LeftVehicle`, `Hurt`, `PlayerDied`,
+  `PlayerRespawned`, `PedChanged`, and `Died`/`Gone` for entities passed to `watch()`.
+- `timer::Timers`: `after`/`every`/`cancel`, `tick(dt)` returns the ids that fired. Use it instead of threads.
+- `extras`: `nearby_peds`, `nearby_vehicles` (police cars included), `vehicle_of`, `siren`, `read_bytes`.
+
 ## Crates
 
 `audacity6-modapi` (manifest, discovery, C ABI table), `audacity6-modloader` (host),
@@ -110,7 +122,7 @@ implemented yet.
 
 ## Roadmap
 
-- Phase 2: in-game menu (F6) and console, events, savegames
+- Phase 2: SDK helpers done (see above); loader-side menu (F6), console and native event hooks still open
 - Phase 3: dependencies between mods, `.a6mod` packer, installer
 
 ## License
