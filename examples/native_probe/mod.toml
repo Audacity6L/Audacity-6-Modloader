@@ -1,0 +1,8 @@
+id = "native_probe"
+name = "Native Probe"
+version = "0.1.0"
+api = "1.0"
+type = "native"
+reload = "live"
+entry = "native_probe.dll"
+description = "Logs which police-relevant natives exist in the running game (F9 re-runs)"

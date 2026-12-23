@@ -14,6 +14,9 @@ use windows_sys::Win32::System::LibraryLoader::{
     GetModuleHandleExW,
 };
 use windows_sys::Win32::System::Diagnostics::Debug::OutputDebugStringA;
+use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_INSERT};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 use crate::api::{self, KeyAction, KeyQueue, LOADER_ID, classify_key, dispatch_key};
 use crate::guard::install_exception_guard;
@@ -79,6 +82,25 @@ fn module_file_name(h: HMODULE) -> Option<PathBuf> {
             return None;
         }
         buf.resize(buf.len() * 2, 0);
+    }
+}
+
+fn rising_edge(prev: bool, now: bool) -> bool {
+    !prev && now
+}
+
+// Insert counts as held only while a window of this process is in the foreground.
+fn insert_held(fg_pid: u32, own_pid: u32, async_state: i16) -> bool {
+    fg_pid == own_pid && async_state < 0
+}
+
+// The hook may swallow Insert before the keyboard handler sees it, so poll it as well.
+fn poll_insert() -> bool {
+    // SAFETY: plain Win32 queries; the pid out pointer is valid.
+    unsafe {
+        let mut fg_pid = 0u32;
+        GetWindowThreadProcessId(GetForegroundWindow(), &mut fg_pid);
+        insert_held(fg_pid, GetCurrentProcessId(), GetAsyncKeyState(VK_INSERT as i32))
     }
 }
 
@@ -202,7 +224,13 @@ fn run(hook: HookExports) {
     };
     lp.scan();
     lp.report();
+    let mut insert_prev = false;
     loop {
+        let insert_now = poll_insert();
+        if rising_edge(insert_prev, insert_now) {
+            RELOAD.store(true, Ordering::Release);
+        }
+        insert_prev = insert_now;
         lp.host.tick_all();
         if RELOAD.swap(false, Ordering::AcqRel) {
             lp.log("reload");
@@ -215,5 +243,26 @@ fn run(hook: HookExports) {
         lp.report();
         // SAFETY: called from the script fiber registered via script_register.
         unsafe { (hook.script_wait)(0) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rising_edge_fires_once_per_press() {
+        assert!(rising_edge(false, true));
+        assert!(!rising_edge(true, true));
+        assert!(!rising_edge(true, false));
+        assert!(!rising_edge(false, false));
+    }
+
+    #[test]
+    fn insert_needs_foreground_and_down_bit() {
+        assert!(insert_held(7, 7, i16::MIN));
+        assert!(!insert_held(8, 7, i16::MIN));
+        assert!(!insert_held(7, 7, 1));
+        assert!(!insert_held(7, 7, 0));
     }
 }

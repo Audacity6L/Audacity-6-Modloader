@@ -144,7 +144,9 @@ cargo build --release -p audacity6-modloader
 cargo test --workspace
 ```
 
-Press **`Insert`** in-game to hot-reload all `reload = "live"` mods without restarting GTA VI.
+Press **`Insert`** in-game to hot-reload all `reload = "live"` mods without restarting GTA VI. One press reloads once, also when the hook swallows the key.
+
+`examples/native_probe` logs which natives exist in the running game (`F9` runs it again).
 
 ---
 
@@ -170,7 +172,9 @@ See [`docs/design.md`](docs/design.md) for architecture and design notes.
 > Mods run **in-process** and are **not sandboxed** against malicious code.
 
 - Rust panics and Windows access violations are caught on a best-effort basis; the faulting mod is disabled while the game continues running.
-- **Not covered:** stack overflows and heap corruption.
+- If a failed native leaves the game's script lock held, the loader releases it (build `1.0.2.1` only).
+- Reloaded mods stay mapped until the game exits, so code that is still running cannot crash into freed memory.
+- **Not covered:** stack overflows, heap corruption, faults on a mod's own threads, and `.asi` plugins (the hook reloads those).
 - Memory captured by closures leaks on a fault.
 - `spawn_thread` is not implemented yet.
 
