@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::ffi::CString;
 use std::fs;
 use std::os::windows::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use audacity6_modapi::abi::{ModInitFn, ModStopFn, ModTickFn, SYM_INIT, SYM_STOP, SYM_TICK};
@@ -23,7 +23,6 @@ struct Module {
     init: ModInitFn,
     tick: Option<ModTickFn>,
     stop: Option<ModStopFn>,
-    copy: PathBuf,
 }
 
 pub struct WinBackend {
@@ -106,7 +105,7 @@ impl ModBackend for WinBackend {
                 symbol(h, SYM_STOP).map(|f| std::mem::transmute::<RawProc, ModStopFn>(f)),
             )
         };
-        self.modules.insert(h as usize, Module { init, tick, stop, copy });
+        self.modules.insert(h as usize, Module { init, tick, stop });
         Ok(LoadedMod { id: id.to_string(), handle: h as usize })
     }
 
@@ -143,11 +142,9 @@ impl ModBackend for WinBackend {
     }
 
     fn unload(&mut self, m: LoadedMod) {
-        // Callbacks point into the DLL: drop them before its code goes away.
         self.release(&m);
-        if let Some(module) = self.modules.remove(&m.handle) {
-            self.free(m.handle as HMODULE, &m.id);
-            self.remove_copy(&module.copy);
-        }
+        // The DLL stays mapped: a thread or a detour of the mod, or a game thread in
+        // one, may still run its code. The copy goes at the next start (clean_stale).
+        self.modules.remove(&m.handle);
     }
 }

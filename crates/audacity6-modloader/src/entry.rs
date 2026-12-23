@@ -4,6 +4,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use audacity6_modapi::discover::discover;
 use audacity6_modapi::version::LOADER_API;
@@ -19,7 +20,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_INSER
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 use crate::api::{self, KeyAction, KeyQueue, LOADER_ID, classify_key, dispatch_key};
-use crate::guard::install_exception_guard;
+use crate::gamelock;
 use crate::paths::{config_root, loader_base, mods_root};
 use crate::services::Services;
 use crate::win_backend::WinBackend;
@@ -28,9 +29,10 @@ use crate::lifecycle::{Host, State};
 static HOOK: OnceLock<HookExports> = OnceLock::new();
 static RELOAD: AtomicBool = AtomicBool::new(false);
 static KEYS: KeyQueue = KeyQueue::new();
+const RELOAD_PAUSE: Duration = Duration::from_millis(500);
 
 // Shipped as mods/a6modloader.dll (not .asi), so the hook never copies or reloads it.
-// No DLL_PROCESS_DETACH path: the VEH is never removed and the module is pinned.
+// No DLL_PROCESS_DETACH path: the module is pinned.
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllMain(module: *mut c_void, reason: u32, _reserved: *mut c_void) -> i32 {
     const DLL_PROCESS_ATTACH: u32 = 1;
@@ -120,7 +122,7 @@ extern "C" fn on_keyboard(
     }
 }
 
-// Pins the module (the VEH must outlive every caller) and returns its path.
+// Pins the module (the hook keeps pointers into it) and returns its path.
 fn pin_and_locate() -> Option<PathBuf> {
     let mut h: HMODULE = std::ptr::null_mut();
     let addr = a6_loader_main as *const () as *const u16;
@@ -191,7 +193,10 @@ fn run(hook: HookExports) {
         log("cannot pin loader module; not starting");
         return;
     };
-    install_exception_guard();
+    // SAFETY: the hook reports where the running game is loaded and its build.
+    if !unsafe { gamelock::install(hook.game_base(), hook.game_version()) } {
+        log("unknown game version: a lock left by a failed native is not released");
+    }
     let stale = crate::paths::clean_stale(&std::env::temp_dir());
     if stale > 0 {
         log(&format!("removed {stale} stale temp copies"));
@@ -225,6 +230,7 @@ fn run(hook: HookExports) {
     lp.scan();
     lp.report();
     let mut insert_prev = false;
+    let mut reloaded: Option<Instant> = None;
     loop {
         let insert_now = poll_insert();
         if rising_edge(insert_prev, insert_now) {
@@ -232,15 +238,22 @@ fn run(hook: HookExports) {
         }
         insert_prev = insert_now;
         lp.host.tick_all();
-        if RELOAD.swap(false, Ordering::AcqRel) {
+        // One press comes twice, polled and as a key event: the later one is dropped.
+        if RELOAD.swap(false, Ordering::AcqRel) && reloaded.is_none_or(|t| t.elapsed() >= RELOAD_PAUSE) {
             lp.log("reload");
+            let start = Instant::now();
             lp.host.reload_all();
             lp.scan();
+            lp.log(&format!("reload took {} ms", start.elapsed().as_millis()));
+            reloaded = Some(Instant::now());
         }
         for vk in KEYS.take() {
             dispatch_key(&services, vk);
         }
         lp.report();
+        if gamelock::take_freed() > 0 {
+            lp.log("a native failed inside a mod and left the game locked: released");
+        }
         // SAFETY: called from the script fiber registered via script_register.
         unsafe { (hook.script_wait)(0) };
     }

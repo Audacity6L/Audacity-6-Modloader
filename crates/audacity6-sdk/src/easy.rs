@@ -125,25 +125,20 @@ unsafe extern "system" {
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentProcessId() -> u32;
-    fn VirtualQuery(
-        lp_address: *const c_void,
-        lp_buffer: *mut MemoryBasicInformation,
-        dw_length: usize,
-    ) -> usize;
-}
-
-#[cfg(windows)]
-#[repr(C)]
-#[derive(Default)]
-struct MemoryBasicInformation {
-    base_address: *mut c_void,
-    allocation_base: *mut c_void,
-    allocation_protect: u32,
-    partition_id: u16,
-    region_size: usize,
-    state: u32,
-    protect: u32,
-    type_: u32,
+    fn ReadProcessMemory(
+        process: isize,
+        from: *const c_void,
+        to: *mut c_void,
+        len: usize,
+        done: *mut usize,
+    ) -> i32;
+    fn WriteProcessMemory(
+        process: isize,
+        to: *mut c_void,
+        from: *const c_void,
+        len: usize,
+        done: *mut usize,
+    ) -> i32;
 }
 
 #[cfg(windows)]
@@ -526,75 +521,50 @@ impl Ui {
 
 // ─── Verified GTA VI 1.0.2.1 CInventory Cash Helper ──────────────────────────
 
+/// Copies through the kernel, which reports a bad address instead of faulting.
+/// Not `VirtualQuery`: it walks the whole region, milliseconds a call in large ones.
 #[cfg(windows)]
-fn is_mem_accessible(addr: usize, len: usize, writable: bool) -> bool {
-    const MEM_COMMIT: u32 = 0x1000;
-    const PAGE_GUARD: u32 = 0x100;
-    const PAGE_NOACCESS: u32 = 0x01;
-    let mask = if writable {
-        0x04 | 0x08 | 0x40 | 0x80
-    } else {
-        0x02 | 0x04 | 0x08 | 0x20 | 0x40 | 0x80
-    };
-    if addr < 0x1_0000 || len == 0 {
-        return false;
+fn safe_read<T: Copy>(addr: usize) -> Option<T> {
+    if addr < 0x1_0000 {
+        return None;
     }
-    let Some(end) = addr.checked_add(len) else {
-        return false;
+    let len = std::mem::size_of::<T>();
+    let mut out = std::mem::MaybeUninit::<T>::uninit();
+    let mut done = 0;
+    // SAFETY: -1 is this process; `out` has room for `len` bytes.
+    let ok = unsafe {
+        ReadProcessMemory(-1, addr as *const c_void, out.as_mut_ptr().cast(), len, &mut done)
     };
-    let mut cur = addr;
-    while cur < end {
-        let mut mbi = MemoryBasicInformation::default();
-        // SAFETY: querying page protection with initialized struct.
-        let ret = unsafe {
-            VirtualQuery(
-                cur as *const c_void,
-                &mut mbi,
-                std::mem::size_of::<MemoryBasicInformation>(),
-            )
-        };
-        if ret == 0 || mbi.state != MEM_COMMIT {
-            return false;
-        }
-        if (mbi.protect & PAGE_GUARD) != 0
-            || (mbi.protect & PAGE_NOACCESS) != 0
-            || (mbi.protect & mask) == 0
-        {
-            return false;
-        }
-        let region_end = (mbi.base_address as usize).saturating_add(mbi.region_size);
-        if region_end <= cur {
-            return false;
-        }
-        cur = region_end;
-    }
-    true
+    // SAFETY: all of `out` was written.
+    (ok != 0 && done == len).then(|| unsafe { out.assume_init() })
 }
 
 #[cfg(not(windows))]
-fn is_mem_accessible(_addr: usize, _len: usize, _writable: bool) -> bool {
-    false
-}
-
-fn safe_read<T: Copy>(addr: usize) -> Option<T> {
-    if !is_mem_accessible(addr, std::mem::size_of::<T>(), false) {
-        return None;
-    }
-    // SAFETY: VirtualQuery verified readable committed pages.
-    Some(unsafe { (addr as *const T).read_unaligned() })
+fn safe_read<T: Copy>(_addr: usize) -> Option<T> {
+    None
 }
 
 fn safe_read_ptr(addr: usize) -> Option<usize> {
     safe_read::<usize>(addr).filter(|&p| p >= 0x1_0000)
 }
 
+#[cfg(windows)]
 fn safe_write<T: Copy>(addr: usize, val: T) -> bool {
-    if !is_mem_accessible(addr, std::mem::size_of::<T>(), true) {
+    if addr < 0x1_0000 {
         return false;
     }
-    // SAFETY: VirtualQuery verified writable committed pages.
-    unsafe { (addr as *mut T).write_unaligned(val) };
-    true
+    let len = std::mem::size_of::<T>();
+    let mut done = 0;
+    // SAFETY: -1 is this process; `val` is a live local of `len` bytes.
+    let ok = unsafe {
+        WriteProcessMemory(-1, addr as *mut c_void, (&raw const val).cast(), len, &mut done)
+    };
+    ok != 0 && done == len
+}
+
+#[cfg(not(windows))]
+fn safe_write<T: Copy>(_addr: usize, _val: T) -> bool {
+    false
 }
 
 fn add_player_inventory_cash(game_base: usize, me: Ped, delta: i64) -> Option<i64> {
